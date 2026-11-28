@@ -68,7 +68,7 @@ body.screen #qr{display:block}#qr b{display:block;font:900 20px "Noto Serif TC",
   .brand h1{font-size:21px}
 }
 </style>
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js"}}</script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/","@pixiv/three-vrm":"https://cdn.jsdelivr.net/npm/@pixiv/three-vrm@3.6.0/lib/three-vrm.module.min.js"}}</script>
 </head>
 <body>
 <canvas id="c" aria-label="3D 宴會廳"></canvas>
@@ -86,6 +86,8 @@ body.screen #qr{display:block}#qr b{display:block;font:900 20px "Noto Serif TC",
   <input id="intro" class="t" maxlength="60" placeholder="例如：喜歡爬山和咖啡的設計師" enterkeyhint="next">
   <div class="two"><div><label class="f" for="tags">興趣（逗號分開）</label><input id="tags" class="t" maxlength="60" placeholder="爬山, 咖啡"></div>
   <div><label class="f" for="look">想認識</label><select id="look"><option>交朋友</option><option>工作夥伴</option><option>找對象</option><option>隨便聊聊</option></select></div></div>
+  <label class="f" for="model">角色造型</label>
+  <select id="model"><option value="">依照片自動選</option><option value="f1">女生・長髮</option><option value="f2">女生・短髮</option><option value="m1">男生</option></select>
   <label class="f" for="table">想坐哪一桌</label>
   <select id="table"><option value="-1">自動安排</option></select>
   <div class="row">

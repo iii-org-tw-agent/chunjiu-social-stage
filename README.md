@@ -16,8 +16,7 @@
 沒設定時，NPC 用內建腳本聊天。
 
 ## 檔案
-- `extract.js`：從照片抓特徵（臉型、五官、髮型、膚色、衣著、眼鏡、鬍子），只輸出參數
-- `cartoon.js`：依參數畫臉、做 Q 版人偶、綁骨架與動作
-- `body.cjb`：Blender 做的一體成形身體（壓縮網格）
-- `npc.js`：NPC 角色與腳本對話；`api/say.js`：聊天與 LLM 介接
-- `blender/`：用 blender-mcp-bridge 重新產生身體的腳本（`bcall.py --batch body5_calls.json`）
+- `avatar.js`：載入動漫角色底模，依照片特徵換髮色、膚色、衣服顏色，並做走路、坐下、揮手、跳舞等動作
+- `models/*.vrm`：角色底模，來自 VRoid 官方的 CC0 範例角色（Sendagaya Shino、Sendagaya Shibu、Sakurada Fumiriya、Victoria Rubin），貼圖已縮小
+- `extract.js`：從照片抓髮色、膚色、衣著顏色、髮長、眼鏡，只輸出參數（照片不上傳）
+- `npc.js`：NPC 與接待／主持角色、腳本對話；`api/say.js`：聊天與 LLM 介接

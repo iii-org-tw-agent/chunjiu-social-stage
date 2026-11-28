@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { scanPhoto, loadModels } from './scan.js';
 import { analyze } from './figure.js';
 import { extractAvatar } from './extract.js';
-import { buildCartoon, preloadCartoon } from './cartoon.js';
+import { loadAvatars, buildAvatar } from './avatar.js';
 import { NPCS, STAFF, npcAt } from './npc.js';
 import { $, renderer, scene, camera, TABLES, SEATS, CHAIR_R, SPAWN, seatPos, std, GOLD, setLed, fxRing, burst, updateFx, clothMesh, STAGE } from './hall.js';
 
@@ -78,11 +78,11 @@ function planPath(g, tg) {
 const guests = new Map(), proxies = [], labelsEl = $('#labels');
 const proxyGeo = new THREE.CylinderGeometry(0.32, 0.32, 1, 8);
 function cloudMesh() { const g = new THREE.Group(), m = std(0xffffff, { emissive: 0xffe9c0, emissiveIntensity: 0.25, roughness: 1 }); for (const [x, y, z, r] of [[0, 0, 0, 0.32], [0.3, -0.04, 0.05, 0.24], [-0.3, -0.03, -0.02, 0.26], [0.1, -0.05, 0.28, 0.2], [-0.12, -0.05, -0.27, 0.22]]) { const s = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), m); s.position.set(x, y, z); s.scale.y = 0.55; g.add(s); } const rim = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.025, 8, 40), GOLD); rim.rotation.x = Math.PI / 2; rim.position.y = -0.06; g.add(rim); g.position.y = -0.33; return g; }
-function buildFig(spec) { return buildCartoon(spec, { blink: true }); }
-function dispose(o) { o.traverse(c => { if (c.geometry && c.geometry !== proxyGeo) c.geometry.dispose(); if (c.material) { c.material.map && c.material.map.dispose(); c.material.emissiveMap && c.material.emissiveMap !== c.material.map && c.material.emissiveMap.dispose(); c.material.dispose(); } }); }
+function buildFig(spec) { return buildAvatar(spec, { blink: true }); }
+function dispose(o) { if (o.userData && o.userData.vrm) return o.userData.dispose(); let vr = false; o.traverse(c => { if (c.userData && c.userData.vrm) { vr = true; c.userData.dispose(); } }); if (vr) return; o.traverse(c => { if (c.geometry && c.geometry !== proxyGeo) c.geometry.dispose(); if (c.material) { c.material.map && c.material.map.dispose(); c.material.emissiveMap && c.material.emissiveMap !== c.material.map && c.material.emissiveMap.dispose(); c.material.dispose(); } }); }
 function setFig(g, fig) {
   if (g.fig) { g.root.remove(g.fig); dispose(g.fig); }
-  g.fig = fig; g.root.add(fig); const u = fig.userData;
+  g.fig = fig; g.fs = fig.scale.x; g.root.add(fig); const u = fig.userData;
   g.anim = u.anim; g.legs = u.legs; g.h = u.height; g.hip = u.hip; g.seatY = g.legs ? 0.55 - g.hip : 0.58; g.lift = g.legs ? 0 : 0.35; g.stride = u.stride || 0.68; g.upd = u.update; g.outline = u.outline;
   if (!g.legs && !g.cloud) { g.cloud = cloudMesh(); g.root.add(g.cloud); }
   g.hit.scale.y = g.h; g.hit.position.y = g.h / 2;
@@ -269,7 +269,7 @@ async function join(file) {
     modelsReady = true; if (st.models != null) st.models = s.T.models; st.pose = s.T.pose; st.seg = s.T.seg; st.face = s.T.face; st.build = 'on'; renderSteps(st);
     if (!s.pose || (s.pose[11].v ?? 1) < 0.5 || (s.pose[12].v ?? 1) < 0.5) throw new Error('照片裡找不到完整的上半身，請拍半身或全身照');
     await raf(); const tb = performance.now(); const A = analyze(s);
-    const spec = extractAvatar(s, A), profile = readProfile();
+    const spec = extractAvatar(s, A), profile = readProfile(); delete spec.face; if (spec.hairStyle) delete spec.hairStyle.mask; if ($('#model').value) spec.model = $('#model').value;
     st.build = performance.now() - tb; st.up = 'on'; renderSteps(st);
     const pref = parseInt(tableSel.value, 10), tu = performance.now();
     const res = await fetch(api('join'), { method: 'POST', body: JSON.stringify({ name, table: pref, spec, profile }), headers: { 'content-type': 'application/json' } });
@@ -321,10 +321,10 @@ function step(g, dt) {
   switch (g.state) {
     case 'spawn': {
       if (g.t < 0) { R.visible = false; break; }
-      if (!R.visible || !g.clip) { R.visible = true; g.clip = new THREE.Plane(V(0, -1, 0), 0); g.fig.traverse(o => { if (o.material) o.material.clippingPlanes = [g.clip]; }); burst(SPAWN); g.anim('stand'); }
-      const k = Math.min(1, g.t / 1.6); g.clip.constant = R.position.y + k * (g.h + 0.1) + 0.02;
+      if (!R.visible || !g.clip) { R.visible = true; g.clip = { constant: 0 }; burst(SPAWN); g.anim('stand'); }
+      const k = Math.min(1, g.t / 1.6); g.clip.constant = R.position.y + k * (g.h + 0.1) + 0.02; g.fig.scale.setScalar(g.fs * (0.02 + 0.98 * (1 - Math.pow(1 - k, 3))));
       fxRing.visible = true; fxRing.position.set(R.position.x, g.clip.constant, R.position.z); fxRing.scale.setScalar(1 + Math.sin(k * Math.PI) * 0.35);
-      if (k >= 1) { g.state = 'spin'; g.t = 0; fxRing.visible = false; g.fig.traverse(o => { if (o.material) o.material.clippingPlanes = null; }); g.clip = null; }
+      if (k >= 1) { g.state = 'spin'; g.t = 0; fxRing.visible = false; g.fig.scale.setScalar(g.fs); g.clip = null; }
       break;
     }
     case 'spin': { const k = Math.min(1, g.t / 2.4); R.rotation.y = (1 - Math.cos(k * Math.PI)) * Math.PI; g.anim('wave', g.t); if (k >= 1) { R.rotation.y = 0; g.anim('stand'); if (g.target) startWalk(g); else g.state = 'idle'; } break; }
@@ -358,7 +358,7 @@ function step(g, dt) {
       const want = g.talk > 0 ? g.turn : 0; g.turnCur += (want - g.turnCur) * Math.min(1, dt * 2.5);
       R.rotation.y = g.seatS.ry + g.turnCur; g.anim('sit', g.legs ? 1 : 0, g.talk > 0 ? g.t : null); break;
     }
-    case 'staff': { g.say -= dt; if (g.say <= 0) { const L = g.r.staff.lines; g.bub.textContent = L[Math.floor(Math.random() * L.length)]; g.bubT = performance.now() + 5000; g.say = 14 + Math.random() * 16; g.wave = 2.4; } if (g.wave > 0) { g.wave -= dt; g.anim('wave', g.t); } else { g.anim('stand'); } R.rotation.y = g.r.staff.at.ry + Math.sin(g.t * 0.6 + g.phase) * 0.12; break; }
+    case 'staff': { g.say -= dt; if (g.say <= 0) { const L = g.r.staff.lines; g.bub.textContent = L[Math.floor(Math.random() * L.length)]; g.bubT = performance.now() + 5000; g.say = 14 + Math.random() * 16; g.wave = 2.4; } if (g.wave > 0) { g.wave -= dt; g.anim('wave', g.t); } else { g.anim('host', g.t); } R.rotation.y = g.r.staff.at.ry + Math.sin(g.t * 0.6 + g.phase) * 0.12; break; }
     case 'dance': { g.phase += dt * 4.2; g.anim('dance', g.phase); R.rotation.y = Math.sin(g.phase * 0.5) * 0.25; R.position.y = STAGE.y + g.lift; break; }
     default: break;
   }
@@ -366,12 +366,12 @@ function step(g, dt) {
 const clock = new THREE.Clock(), camPos = V(0, 10, 24), camLook = V(0, 1, 0), wantPos = V(0, 0, 0), wantLook = V(0, 0, 0), tmp = V(0, 0, 0);
 let camMode = me ? 'me' : 'overview', focus = null, modeT = 0, orbit = 0, snap = false;
 function follow(g) { const P = g.root.position, a = g.root.rotation.y + userYaw; wantPos.set(P.x - Math.sin(a) * 3.4 * zoom, P.y + 2.3 * zoom, P.z - Math.cos(a) * 3.4 * zoom); wantLook.set(P.x + Math.sin(g.root.rotation.y) * 1.2, P.y + 0.9, P.z + Math.cos(g.root.rotation.y) * 1.2); }
-function seatView(g) { const T = TABLES[g.loc.table], S = g.seatS; const a = Math.atan2(S.x - T.x, S.z - T.z) + userYaw, r = CHAIR_R + 1.25 * zoom; wantPos.set(T.x + Math.sin(a) * r, 0.5 + 2.3 * zoom, T.z + Math.cos(a) * r); wantLook.set(T.x - Math.sin(a) * 0.55, 0.55, T.z - Math.cos(a) * 0.55); }
+function seatView(g) { const T = TABLES[g.loc.table], S = g.seatS; const a = Math.atan2(S.x - T.x, S.z - T.z) + userYaw, r = CHAIR_R + 1.7 * zoom; wantPos.set(T.x + Math.sin(a) * r, 0.75 + 2.3 * zoom, T.z + Math.cos(a) * r); wantLook.set(T.x - Math.sin(a) * 0.55, 0.55, T.z - Math.cos(a) * 0.55); }
 function stageView(g) { const P = g.root.position; wantPos.set(P.x + Math.sin(userYaw) * 5 * zoom, 2.4, P.z + Math.cos(userYaw) * 5 * zoom); wantLook.set(P.x, STAGE.y + 1.0, P.z); }
 function frameCam(dt) {
   modeT += dt; const f = focus && guests.has(focus.id) ? focus : null;
   if (camMode === 'arrive' && f) {
-    if (f.state === 'spawn' || f.state === 'spin') { wantPos.set(0.5 + Math.sin(modeT * 0.3) * 0.3, 1.7, SPAWN.z + 4.2); wantLook.set(0, 1.05, SPAWN.z); }
+    if (f.state === 'spawn' || f.state === 'spin') { wantPos.set(0.5 + Math.sin(modeT * 0.3) * 0.3, 1.7, SPAWN.z + 4.2); wantLook.set(0, 1.0, SPAWN.z); }
     else if (f.state === 'walk' || f.state === 'standup') follow(f);
     else { const nx = arriveQ.shift(); if (nx && guests.has(nx.id)) { focus = nx; modeT = 0; } else { camMode = f.id === me ? 'me' : 'table'; modeT = 0; } }
   }
@@ -400,7 +400,7 @@ addEventListener('resize', fit); fit();
 
 NPCS.forEach((n, k) => { roster.set(n.id, { id: n.id, t: 1 + k, pref: n.table, name: n.name, profile: { job: n.job, intro: n.intro, tags: n.tags, look: n.look }, npc: true, spec: n.spec }); known.add(n.id); });
 STAFF.forEach(n => { roster.set(n.id, { id: n.id, t: 0, name: n.name, profile: { job: n.job, intro: n.intro, tags: n.tags }, npc: true, staff: n, spec: n.spec }); known.add(n.id); });
-await preloadCartoon();
+mstat.textContent = '載入角色模型…'; await loadAvatars(undefined, undefined, (a, b) => { mstat.textContent = `載入角色模型 ${a}/${b}…`; });
 STAFF.forEach(n => makeGuest(n.id, n.spec, false));
 ui(); requestAnimationFrame(frame); poll();
 if (!SCREEN) loadModels(m => { mstat.textContent = m; }).then(r => { modelsReady = true; mstat.textContent = `AI 模型就緒（${r && r.delegate === 'CPU' ? 'CPU' : 'GPU 加速'}），可以拍照了`; }).catch(e => { mstat.textContent = 'AI 模型載入失敗：' + (e && e.message || e); });
