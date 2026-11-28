@@ -1,0 +1,21 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>body{margin:0;background:#222}</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js"}}</script></head><body>
+<script type="module">
+import * as THREE from 'three';
+import { buildCartoon, preloadCartoon } from '../cartoon.js';
+import { NPCS, STAFF } from '../npc.js';
+try {
+await preloadCartoon('../body.cjb');
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(1400, 620); document.body.appendChild(r.domElement);
+const sc = new THREE.Scene(); sc.background = new THREE.Color(0x4a2a24);
+sc.add(new THREE.HemisphereLight(0xffe6c2, 0x3b1410, 1.0)); const dl = new THREE.DirectionalLight(0xffe0b0, 1.7); dl.position.set(-2, 4, 3); sc.add(dl);
+const all = [...STAFF, ...NPCS]; const figs = all.map((n, i) => { const f = buildCartoon(n.spec, {}); f.position.x = (i - (all.length - 1) / 2) * 0.72; sc.add(f); return f; });
+const cam = new THREE.PerspectiveCamera(26, 1400 / 620, 0.05, 50); const shots = [];
+const shot = (x, y, z, ty) => { cam.position.set(x, y, z); cam.lookAt(Math.abs(x) > 1 && z < 5 ? x : x * 0.2, ty, 0); r.render(sc, cam); shots.push(r.domElement.toDataURL('image/jpeg', 0.9)); };
+shot(0, 0.8, 7.2, 0.62); shot(-1.6, 0.8, 3.6, 0.62);
+figs.forEach((f, i) => f.userData.anim(i % 2 ? 'wave' : 'walk', 1.2)); shot(3.5, 1.0, 6.4, 0.62);
+figs.forEach(f => { f.rotation.y = Math.PI; f.userData.anim('stand'); }); shot(0, 0.8, 7.2, 0.62);
+window.__shots = shots;
+} catch (e) { window.__err = String(e && e.stack || e); }
+window.__done = true;
+</script></body></html>

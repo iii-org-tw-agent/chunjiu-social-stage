@@ -1,0 +1,31 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>body{margin:0;background:#222}</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js"}}</script></head><body>
+<script type="module">
+import * as THREE from 'three';
+import { scanPhoto } from '../scan.js';
+import { analyze } from '../figure.js';
+import { extractAvatar } from '../extract.js';
+import { buildCartoon, preloadCartoon } from '../cartoon.js';
+try {
+const src = new URLSearchParams(location.search).get('img') || '/test/sample.jpg';
+const img = new Image(); img.src = src; await img.decode();
+const s = await scanPhoto(img); const A = analyze(s);
+const t1 = performance.now(); const spec = extractAvatar(s, A); const tEx = performance.now() - t1;
+await preloadCartoon('../body.cjb'); const fig = buildCartoon(spec, {});
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(500, 700); document.body.appendChild(r.domElement);
+const sc = new THREE.Scene(); sc.background = new THREE.Color(0x4a2a24);
+sc.add(new THREE.HemisphereLight(0xffe6c2, 0x3b1410, 1.0)); const dl = new THREE.DirectionalLight(0xffe0b0, 1.7); dl.position.set(-2, 4, 3); sc.add(dl);
+const floor = new THREE.Mesh(new THREE.CircleGeometry(3, 48), new THREE.MeshLambertMaterial({ color: 0x5c1512 })); floor.rotation.x = -Math.PI / 2; sc.add(floor);
+const chair = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.48, 0.46), new THREE.MeshLambertMaterial({ color: 0xf3ede2 })); chair.position.set(0, 0.24, -0.08); chair.visible = false; sc.add(chair);
+sc.add(fig);
+const cam = new THREE.PerspectiveCamera(30, 500 / 700, 0.05, 50); const shots = []; const ud = fig.userData;
+const shot = (deg, ty, dist, cy) => { const a = deg * Math.PI / 180; cam.position.set(Math.sin(a) * dist, cy, Math.cos(a) * dist); cam.lookAt(0, ty, 0); r.render(sc, cam); shots.push(r.domElement.toDataURL('image/jpeg', 0.9)); };
+ud.anim('stand'); shot(0, 0.68, 3.0, 0.75); shot(35, 0.68, 3.0, 0.8); shot(90, 0.68, 3.0, 0.75); shot(180, 0.68, 3.0, 0.8);
+shot(0, 1.0, 1.1, 1.02); shot(30, 1.0, 1.1, 1.05);
+ud.anim('walk', Math.PI / 2); shot(60, 0.65, 3.0, 0.8);
+ud.anim('wave', 0.3); shot(15, 0.68, 3.0, 0.8);
+chair.visible = true; ud.anim('sit', 1); fig.position.y = 0.55 - ud.hip; shot(50, 0.6, 3.0, 0.9);
+window.__shots = shots; window.__face = ud.faceCanvas.toDataURL('image/png'); window.__info = { spec: { ...spec, hairStyle: { ...spec.hairStyle, mask: (spec.hairStyle?.mask || '').length } }, tEx, ms: ud.ms, json: JSON.stringify(spec).length };
+} catch (e) { window.__err = String(e && e.stack || e); }
+window.__done = true;
+</script></body></html>

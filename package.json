@@ -1,0 +1,7 @@
+{
+  "name": "chunjiu-social-stage",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "dependencies": { "@vercel/blob": "^1.1.1" }
+}
