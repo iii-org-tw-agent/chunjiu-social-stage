@@ -4,6 +4,7 @@ import { analyze } from './figure.js';
 import { extractAvatar } from './extract.js';
 import { loadAvatars, buildAvatar } from './avatar.js';
 import { NPCS, STAFF, npcAt } from './npc.js';
+import { cropFace } from './crop.js';
 import { $, renderer, scene, camera, TABLES, SEATS, CHAIR_R, SPAWN, seatPos, std, GOLD, setLed, fxRing, burst, updateFx, clothMesh, STAGE } from './hall.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -92,7 +93,8 @@ function makeGuest(id, spec, spawn) { const quality = 'full';
   const hit = new THREE.Mesh(proxyGeo, new THREE.MeshBasicMaterial()); hit.visible = false; root.add(hit);
   const tag = document.createElement('div'); tag.className = 'tag' + (id === me ? ' me' : '') + (r && r.npc ? ' npc' : ''); labelsEl.appendChild(tag);
   const bub = document.createElement('div'); bub.className = 'bubble'; bub.style.display = 'none'; labelsEl.appendChild(bub);
-  const g = { id, r, root, hit, tag, bub, bubT: 0, quality, state: 'idle', t: 0, phase: Math.random() * 6, talk: 0, turn: 0, turnCur: 0, loc: { type: 'spawn' }, target: null, path: [], seg: 0 };
+  let pic = null; if (r && r.face) { pic = document.createElement('div'); pic.className = 'pic' + (id === me ? ' me' : ''); pic.style.backgroundImage = `url(${r.face})`; labelsEl.appendChild(pic); }
+  const g = { id, r, root, hit, tag, bub, pic, bubT: 0, quality, state: 'idle', t: 0, phase: Math.random() * 6, talk: 0, turn: 0, turnCur: 0, loc: { type: 'spawn' }, target: null, path: [], seg: 0 };
   hit.userData.g = g; proxies.push(hit); setFig(g, buildFig(spec)); guests.set(id, g);
   const p = pos.get(id);
   if (spawn) { root.position.set(SPAWN.x, g.lift, SPAWN.z); g.state = 'spawn'; const wait = Math.max(0, spawnFree - performance.now() / 1000); g.t = -wait; spawnFree = performance.now() / 1000 + wait + 4.2; root.visible = wait === 0; if (p) g.target = { ...p }; }
@@ -110,7 +112,7 @@ function placeAt(g, p) {
 }
 function removeGuest(id) {
   const g = guests.get(id); roster.delete(id); if (!g) return;
-  scene.remove(g.root); dispose(g.root); g.tag.remove(); g.bub.remove(); proxies.splice(proxies.indexOf(g.hit), 1); guests.delete(id);
+  scene.remove(g.root); dispose(g.root); g.tag.remove(); g.bub.remove(); g.pic && g.pic.remove(); proxies.splice(proxies.indexOf(g.hit), 1); guests.delete(id);
   if (focus === g) { focus = null; camMode = 'overview'; }
 }
 function updateTag(g) {
@@ -145,7 +147,7 @@ function pump() {
     const [id, spawn] = loadQ.shift(); const r = roster.get(id); if (!r || guests.has(id) || !r.url) { loading.delete(id); continue; }
     active++;
     (async () => {
-      try { const d = await (await fetch(r.url)).json(); r.profile = d.profile || {}; await raf(); if (roster.has(id) && !guests.has(id)) { const g = makeGuest(id, d.spec, spawn); if (spawn) onArrival(g); } }
+      try { const d = await (await fetch(r.url)).json(); r.profile = d.profile || {}; r.face = typeof d.face === 'string' && d.face.startsWith('data:image/jpeg;base64,') ? d.face : null; await raf(); if (roster.has(id) && !guests.has(id)) { const g = makeGuest(id, d.spec, spawn); if (spawn) onArrival(g); } }
       catch (e) { console.warn('load guest', id, e); failed.set(id, Date.now()); }
       finally { active--; loading.delete(id); pump(); }
     })();
@@ -192,7 +194,9 @@ function ui() {
   const mp = me && pos.get(me), onStage = !!(mp && mp.stage >= 0);
   $('#stageBtn').textContent = onStage ? '回座位' : '上台跳舞'; $('#stageBtn').setAttribute('aria-pressed', String(onStage));
 }
+let sheetFace = null;
 function sheet(title, text, go, fn) {
+  const sp = $('#sheetPic'); sp.hidden = !sheetFace; if (sheetFace) sp.style.backgroundImage = `url(${sheetFace})`; sheetFace = null;
   $('#sheetTitle').textContent = title; $('#sheetText').textContent = text; const b = $('#sheetGo');
   if (go) { b.style.display = ''; b.textContent = go; b.disabled = !fn; b.onclick = () => { hideSheet(); fn && fn(); }; } else b.style.display = 'none';
   $('#sheet').style.display = 'block';
@@ -209,6 +213,7 @@ function tableCard(t) {
 function guestCard(g) {
   const p = pos.get(g.id), name = roster.get(g.id)?.name || '來賓';
   const where = !p ? '' : p.stage >= 0 ? '正在舞台上跳舞' : `坐在第 ${p.table + 1} 桌`;
+  sheetFace = roster.get(g.id)?.face || null;
   if (g.id === me) return sheet(`${name}（你）`, [roster.get(g.id)?.profile?.job, where].filter(Boolean).join('・'), '鏡頭跟著我', () => { camMode = 'me'; modeT = 0; });
   const pf = roster.get(g.id)?.profile || {}; const isNpc = roster.get(g.id)?.npc; const info = (isNpc ? (llmOn ? 'NPC・AI 對話中\n' : 'NPC・同桌就能跟他聊天\n') : '') + [pf.job, where].filter(Boolean).join('・') + (pf.intro ? `\n「${pf.intro}」` : '') + (pf.tags && pf.tags.length ? `\n#${pf.tags.join(' #')}` : '') + (pf.look ? `\n想認識：${pf.look}` : '');
   sheet(name, info, p && p.stage < 0 && p.table !== myTable && me && roster.has(me) ? '去他那桌坐' : '看他', () => { if (p && p.stage < 0 && p.table !== myTable && me && roster.has(me)) moveMe(p.table, false); else { focus = g; camMode = 'table'; modeT = 0; } });
@@ -252,7 +257,7 @@ $('#chat').addEventListener('submit', e => { e.preventDefault(); const t = $('#m
 
 // ---------- 拍照入場 ----------
 const stepsEl = $('#steps'), errEl = $('#err'), mstat = $('#mstat');
-const STEPS = [['models', '載入 AI 模型'], ['pose', '找出人物與姿勢'], ['seg', '分析頭髮、皮膚、衣服'], ['face', '建立臉部 478 點'], ['build', '畫出卡通人偶並綁骨架'], ['up', '送進會場']];
+const STEPS = [['models', '載入 AI 模型'], ['pose', '找出人物與姿勢'], ['seg', '分析頭髮、皮膚、衣服'], ['face', '找出臉的位置'], ['build', '確認大頭照、換上角色配色'], ['up', '送進會場']];
 const STEP_MSG = { '找出人物與姿勢': 'pose', '分析頭髮、皮膚與衣服': 'seg', '建立臉部 478 點': 'face' };
 function renderSteps(st) { stepsEl.innerHTML = ''; for (const [k, label] of STEPS) { if (k === 'models' && st.models == null) continue; const li = document.createElement('li'); const v = st[k]; li.className = v == null ? '' : v === 'on' ? 'on' : 'ok'; const a = document.createElement('span'); a.textContent = (v === 'on' ? '▸ ' : v == null ? '　' : '✓ ') + label; const b = document.createElement('span'); b.textContent = typeof v === 'number' ? (v / 1000).toFixed(2) + ' 秒' : v === 'on' ? '進行中' : ''; li.append(a, b); stepsEl.appendChild(li); } }
 let modelsReady = false, busy = false;
@@ -270,14 +275,15 @@ async function join(file) {
     if (!s.pose || (s.pose[11].v ?? 1) < 0.5 || (s.pose[12].v ?? 1) < 0.5) throw new Error('照片裡找不到完整的上半身，請拍半身或全身照');
     await raf(); const tb = performance.now(); const A = analyze(s);
     const spec = extractAvatar(s, A), profile = readProfile(); delete spec.face; if (spec.hairStyle) delete spec.hairStyle.mask; if ($('#model').value) spec.model = $('#model').value;
+    const face = await cropFace(s.pc, A.alpha || s.alpha, s.W, s.H, s.face); if (!face) { stepsEl.innerHTML = ''; return; }
     st.build = performance.now() - tb; st.up = 'on'; renderSteps(st);
     const pref = parseInt(tableSel.value, 10), tu = performance.now();
-    const res = await fetch(api('join'), { method: 'POST', body: JSON.stringify({ name, table: pref, spec, profile }), headers: { 'content-type': 'application/json' } });
+    const res = await fetch(api('join'), { method: 'POST', body: JSON.stringify({ name, table: pref, spec, profile, face }), headers: { 'content-type': 'application/json' } });
     const j = await res.json().catch(() => ({})); if (!res.ok) throw new Error(j.error || `上傳失敗（${res.status}）`);
     st.up = performance.now() - tu; renderSteps(st); clockOff = j.t - Date.now();
     mine.push({ id: j.id, key: j.key, name }); LS.set('mine', mine);
     if (!KIOSK) me = j.id;
-    roster.set(j.id, { id: j.id, t: j.t, pref, name, profile, local: true, t0: Date.now() }); known.add(j.id);
+    roster.set(j.id, { id: j.id, t: j.t, pref, name, profile, face, local: true, t0: Date.now() }); known.add(j.id);
     pos = resolve(); myTable = me ? pos.get(me)?.table ?? -1 : -1;
     const g = makeGuest(j.id, spec, true); onArrival(g, true); if (!KIOSK && npcAt(myTable)) setTimeout(() => say('', true), 6000);
     $('#name').value = ''; sync();
@@ -391,7 +397,7 @@ function frame() {
     const P = g.root.position; tmp.set(P.x, P.y + g.h + 0.22, P.z); const dist = camera.position.distanceTo(tmp); tmp.project(camera);
     const show = g.root.visible && tmp.z < 1 && Math.abs(tmp.x) < 1.1 && Math.abs(tmp.y) < 1.1 && (g === focus || g.id === me || dist < 8) && dist > 2.4 && g.state !== 'spawn';
     if (g.outline) g.outline.visible = dist < 16; g.tag.style.display = show ? '' : 'none';
-    const bs = g.bubT > performance.now() && g.root.visible && tmp.z < 1 && Math.abs(tmp.x) < 1.15 && Math.abs(tmp.y) < 1.15 && dist < 22; g.bub.style.display = bs ? '' : 'none'; if (bs) g.bub.style.transform = `translate(${(tmp.x * 0.5 + 0.5) * innerWidth}px,${(-tmp.y * 0.5 + 0.5) * innerHeight - 24}px) translate(-50%,-100%)`; if (show) g.tag.style.transform = `translate(${(tmp.x * 0.5 + 0.5) * innerWidth}px,${(-tmp.y * 0.5 + 0.5) * innerHeight}px) translate(-50%,-100%)`;
+    const bs = g.bubT > performance.now() && g.root.visible && tmp.z < 1 && Math.abs(tmp.x) < 1.15 && Math.abs(tmp.y) < 1.15 && dist < 22; g.bub.style.display = bs ? '' : 'none'; if (bs) g.bub.style.transform = `translate(${(tmp.x * 0.5 + 0.5) * innerWidth}px,${(-tmp.y * 0.5 + 0.5) * innerHeight - (g.pic ? 82 : 24)}px) translate(-50%,-100%)`; if (g.pic) { const ps = show && dist < 20; g.pic.style.display = ps ? '' : 'none'; if (ps) g.pic.style.transform = `translate(${(tmp.x * 0.5 + 0.5) * innerWidth}px,${(-tmp.y * 0.5 + 0.5) * innerHeight - 30}px) translate(-50%,-100%)`; } if (show) g.tag.style.transform = `translate(${(tmp.x * 0.5 + 0.5) * innerWidth}px,${(-tmp.y * 0.5 + 0.5) * innerHeight}px) translate(-50%,-100%)`;
   }
   renderer.render(scene, camera); requestAnimationFrame(frame);
 }

@@ -14,6 +14,16 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--deep);color:var(
 #labels{position:fixed;inset:0;pointer-events:none;overflow:hidden}
 .tag{position:absolute;left:0;top:0;padding:2px 9px;border-radius:999px;background:rgba(42,12,10,.8);border:1px solid var(--gold2);color:var(--gold);font-size:12px;white-space:nowrap;will-change:transform}
 .tag b{color:#fff;font-weight:700}
+.pic{position:absolute;left:0;top:0;width:46px;height:46px;border-radius:50%;border:2px solid #f6dc9f;background:#ffecd0 center/cover;box-shadow:0 4px 10px rgba(0,0,0,.4);will-change:transform}
+.pic::after{content:"";position:absolute;left:50%;bottom:-7px;width:10px;height:10px;background:#f6dc9f;transform:translateX(-50%) rotate(45deg);z-index:-1}
+.pic.me{border-color:#fff}
+#crop{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:rgba(20,6,4,.82);padding:16px}#crop[hidden]{display:none}
+#crop .box{width:min(340px,100%);padding:16px;text-align:center}
+#crop h3{margin:0 0 4px;font:900 19px/1.3 "Noto Serif TC",serif;color:var(--gold)}#crop p{margin:0 0 10px;font-size:13px;color:#e7cfb2}
+#cropCv{width:min(260px,72vw);height:auto;aspect-ratio:1;border-radius:50%;border:3px solid var(--gold);touch-action:none;cursor:grab;background:#ffecd0}
+#cropCv:focus-visible{outline:3px solid #fff;outline-offset:3px}
+#cropZoom{width:100%;margin:12px 0}#crop .row{display:flex;gap:10px}#crop .row .btn{flex:1}
+#sheetPic{width:64px;height:64px;border-radius:50%;border:2px solid var(--gold);background:#ffecd0 center/cover;float:right;margin:0 0 6px 10px}#sheetPic[hidden]{display:none}
 .tag.me{background:#c9963f;color:#3a1208;border-color:#f6dc9f}.tag.me b{color:#3a1208}
 .tag.npc{border-color:#7fb3ff;color:#bcd6ff}
 .bubble{position:absolute;left:0;top:0;max-width:220px;padding:6px 10px;border-radius:14px;background:#fff8ec;color:#2a140e;font-size:13px;line-height:1.35;box-shadow:0 4px 12px rgba(0,0,0,.35);will-change:transform}
@@ -99,7 +109,7 @@ body.screen #qr{display:block}#qr b{display:block;font:900 20px "Noto Serif TC",
   <div id="mstat" role="status">正在準備 AI 模型…</div>
   <ul id="steps" aria-live="polite"></ul>
   <div id="err" role="alert"></div>
-  <p class="note">拍全身或半身、臉朝鏡頭效果最好。照片只在你的手機上分析，畫成卡通人偶後，只會上傳卡通參數和你填的資料，照片本身不會離開手機。</p>
+  <p class="note">拍全身或半身、臉朝鏡頭效果最好。照片只在你的手機上分析。會上傳的只有：你確認過的圓形大頭照、角色的顏色參數、和你填的資料；原始照片不會離開手機。</p>
   <button class="link" id="browseBtn" type="button">先逛逛會場</button>
 </section>
 
@@ -115,11 +125,18 @@ body.screen #qr{display:block}#qr b{display:block;font:900 20px "Noto Serif TC",
 <form id="chat" class="card" autocomplete="off"><ul id="log" aria-live="polite"></ul><div class="crow"><label for="msg" style="position:absolute;left:-9999px">訊息</label><input id="msg" class="t" maxlength="60" placeholder="跟同桌聊天…" enterkeyhint="send"><button class="btn pri" type="submit">送出</button></div></form>
 
 <section id="sheet" class="card" role="dialog" aria-labelledby="sheetTitle">
+  <div id="sheetPic" hidden role="img" aria-label="大頭照"></div>
   <h3 id="sheetTitle"></h3><p id="sheetText"></p>
   <div class="row"><button class="btn pri" id="sheetGo" type="button"></button><button class="btn" id="sheetX" type="button">關閉</button></div>
 </section>
 
 <div id="qr" class="card"><b>用手機打開這個網址</b><span id="qrUrl"></span><br>拍照就能入場</div>
+<div id="crop" hidden role="dialog" aria-modal="true" aria-labelledby="cropT"><div class="box card">
+  <h3 id="cropT">確認大頭照</h3><p>拖曳移動、雙指或滑桿縮放，把臉放進圓框。</p>
+  <canvas id="cropCv" width="384" height="384" tabindex="0" aria-label="大頭照預覽，可用方向鍵移動"></canvas>
+  <input id="cropZoom" type="range" min="-83" max="100" value="0" aria-label="縮放">
+  <div class="row"><button class="btn" id="cropNo" type="button">重新選照片</button><button class="btn pri" id="cropOk" type="button">就用這張</button></div>
+</div></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <script type="module" src="./app.js"></script>
 </body>
