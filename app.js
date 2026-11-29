@@ -171,7 +171,9 @@ async function poll() {
   try {
     const res = await fetch(api('state')); const j = await res.json(); if (!res.ok) throw new Error(j.error || res.status);
     moves = j.moves || {}; const ids = new Set(j.guests.map(r => r.id));
-    for (const r of j.guests) roster.set(r.id, { ...roster.get(r.id), ...r, local: false });
+    for (const r of j.guests) { if (left.has(r.id)) continue; const o = roster.get(r.id); if (o && (o.rev || 0) > (r.rev || 0)) continue;
+      roster.set(r.id, { ...o, ...r, local: false });
+      if (o && o.url && o.url !== r.url && guests.has(r.id)) fetch(r.url).then(x => x.json()).then(d => { const c = roster.get(r.id); if (c) { c.profile = d.profile || {}; sync(); } }).catch(() => {}); }
     for (const [id, r] of [...roster]) if (!r.npc && !ids.has(id) && !(r.local && Date.now() - r.t0 < 60000)) removeGuest(id);
     llmOn = !!j.llm;
     for (const id in localMoves) if (moves[id] && moves[id].t >= localMoves[id].t) delete localMoves[id];
@@ -192,7 +194,7 @@ function ui() {
   TABLES.forEach((_, i) => { const left = SEATS - tableCount(i); const o = new Option(`第 ${i + 1} 桌（${left ? `剩 ${left} 位` : '已滿'}）`, String(i)); o.disabled = !left; tableSel.add(o); });
   tableSel.value = [...tableSel.options].some(o => o.value === cur && !o.disabled) ? cur : '-1';
   const mp = me && pos.get(me), onStage = !!(mp && mp.stage >= 0);
-  $('#stageBtn').textContent = onStage ? '回座位' : '上台跳舞'; $('#stageBtn').setAttribute('aria-pressed', String(onStage));
+  $('#stageBtn').textContent = onStage ? '回座' : '上台'; $('#stageBtn').setAttribute('aria-pressed', String(onStage));
 }
 let sheetFace = null;
 function sheet(title, text, go, fn) {
@@ -230,6 +232,31 @@ async function moveMe(table, stage) {
   } catch (e) { delete localMoves[me]; sync(); toast('移動沒有成功：' + e.message); }
 }
 $('#meBtn').onclick = () => { camMode = 'me'; modeT = 0; userYaw = 0; };
+// ---------- 我的資料：編輯、離開並刪除 ----------
+const myCred = () => mine.find(m => m.id === me);
+let leaveArmed = 0;
+$('#setBtn').onclick = () => { const r = me && roster.get(me); if (!r) return; const p = r.profile || {}; $('#eName').value = r.name || ''; $('#eJob').value = p.job || ''; $('#eIntro').value = p.intro || ''; $('#eTags').value = (p.tags || []).join(', '); $('#eLook').value = p.look || '交朋友'; $('#eErr').textContent = ''; leaveArmed = 0; $('#eLeave').textContent = '離開會場並刪除角色'; $('#mePanel').hidden = false; $('#eName').focus(); };
+$('#eClose').onclick = () => { $('#mePanel').hidden = true; $('#setBtn').focus(); };
+$('#mePanel').addEventListener('keydown', e => { if (e.key === 'Escape') $('#eClose').click(); });
+$('#meForm').addEventListener('submit', async e => {
+  e.preventDefault(); const c = myCred(); if (!c) return; const name = $('#eName').value.trim(); if (!name) { $('#eErr').textContent = '請輸入暱稱或工號'; return; }
+  const profile = { job: $('#eJob').value.trim().slice(0, 30), intro: $('#eIntro').value.trim().slice(0, 60), tags: $('#eTags').value.split(/[,，、#\s]+/).map(t => t.trim()).filter(Boolean).slice(0, 6), look: $('#eLook').value };
+  $('#eSave').disabled = true; $('#eErr').textContent = '';
+  try { const res = await fetch(api('profile'), { method: 'POST', body: JSON.stringify({ id: c.id, key: c.key, name, profile }), headers: { 'content-type': 'application/json' } }); const j = await res.json().catch(() => ({})); if (!res.ok) throw new Error(j.error || `儲存失敗（${res.status}）`);
+    const r = roster.get(c.id); if (r) { r.name = j.name; r.profile = j.profile; r.url = j.url; r.rev = j.rev; } c.name = j.name; LS.set('mine', mine); $('#mePanel').hidden = true; sync(); toast('資料已更新'); }
+  catch (err) { $('#eErr').textContent = (err && err.message) || String(err); }
+  finally { $('#eSave').disabled = false; }
+});
+$('#eLeave').onclick = async () => {
+  const c = myCred(); if (!c) return;
+  if (Date.now() - leaveArmed > 6000) { leaveArmed = Date.now(); $('#eLeave').textContent = '再按一次，確定刪除'; return; }
+  $('#eLeave').disabled = true; $('#eErr').textContent = '';
+  try { const res = await fetch(api('leave'), { method: 'POST', body: JSON.stringify({ id: c.id, key: c.key }), headers: { 'content-type': 'application/json' } }); const j = await res.json().catch(() => ({})); if (!res.ok) throw new Error(j.error || `刪除失敗（${res.status}）`);
+    mine.splice(mine.indexOf(c), 1); LS.set('mine', mine); left.add(c.id); roster.delete(c.id); if (guests.has(c.id)) removeGuest(c.id); me = null; myTable = -1; document.body.classList.remove('joined'); camMode = 'overview'; $('#mePanel').hidden = true; pos = resolve(); sync(); toast('已離開會場，角色已刪除'); }
+  catch (err) { $('#eErr').textContent = (err && err.message) || String(err); }
+  finally { $('#eLeave').disabled = false; leaveArmed = 0; $('#eLeave').textContent = '離開會場並刪除角色'; }
+};
+const left = new Set();
 $('#viewBtn').onclick = () => { camMode = 'overview'; focus = null; };
 $('#tableBtn').onclick = () => { camMode = 'overview'; focus = null; toast('點一張圓桌，你的人偶就會走過去'); tablePick = performance.now(); };
 $('#stageBtn').onclick = () => { const p = pos.get(me); if (p) moveMe(p.table, p.stage < 0); };

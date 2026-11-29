@@ -10,8 +10,9 @@ export async function GET(request) {
     const msgs = [...c1, ...c2].map(x => parseMsg(x.pathname)).filter(Boolean).sort((a, b) => a.t - b.t).slice(-150);
     const G = new Map();
     for (const b of gb) {
-      const m = b.pathname.split('/').pop().match(/^([0-9a-z]+)_([0-9a-z]+)_(-?\d+)_([0-9a-f]*)\.json$/); if (!m) continue;
-      const [, t36, id, pref, nh] = m; G.set(id, { id, t: parseInt(t36, 36), pref: +pref, name: unhex(nh), url: b.url });
+      const m = b.pathname.split('/').pop().match(/^([0-9a-z]+)_([0-9a-z]+)_(-?\d+)_([0-9a-f]*)(?:_r([0-9a-z]+))?\.json$/); if (!m) continue;
+      const [, t36, id, pref, nh, rv] = m, rev = rv ? parseInt(rv, 36) : 0, o = G.get(id); if (o && o.rev > rev) continue;
+      G.set(id, { id, t: parseInt(t36, 36), pref: +pref, name: unhex(nh), url: b.url, rev });
     }
     const moves = {};
     for (const b of mb) {

@@ -17,6 +17,10 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--deep);color:var(
 .pic{position:absolute;left:0;top:0;width:46px;height:46px;border-radius:50%;border:2px solid #f6dc9f;background:#ffecd0 center/cover;box-shadow:0 4px 10px rgba(0,0,0,.4);will-change:transform}
 .pic::after{content:"";position:absolute;left:50%;bottom:-7px;width:10px;height:10px;background:#f6dc9f;transform:translateX(-50%) rotate(45deg);z-index:-1}
 .pic.me{border-color:#fff}
+#mePanel{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:rgba(20,6,4,.82);padding:16px;overflow:auto}#mePanel[hidden]{display:none}
+#mePanel .box{width:min(360px,100%);padding:16px}#mePanel h3{margin:0 0 6px;font:900 19px/1.3 "Noto Serif TC",serif;color:var(--gold)}#mePanel .row{display:flex;gap:10px;margin-top:12px}#mePanel .row .btn{flex:1}
+#mePanel .danger{width:100%;margin-top:12px;border-color:#ff8a7a;color:#ffb3a8;background:transparent}#eErr{color:#ffb3a8;font-size:13px;min-height:1em;margin-top:6px}
+#bar .btn{padding-left:6px;padding-right:6px}
 #crop{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:rgba(20,6,4,.82);padding:16px}#crop[hidden]{display:none}
 #crop .box{width:min(340px,100%);padding:16px;text-align:center}
 #crop h3{margin:0 0 4px;font:900 19px/1.3 "Noto Serif TC",serif;color:var(--gold)}#crop p{margin:0 0 10px;font-size:13px;color:#e7cfb2}
@@ -118,8 +122,9 @@ body.screen #qr{display:block}#qr b{display:block;font:900 20px "Noto Serif TC",
 <nav id="bar" class="card" aria-label="我的人偶">
   <button class="btn" id="meBtn" type="button">看我</button>
   <button class="btn" id="tableBtn" type="button">換桌</button>
-  <button class="btn" id="stageBtn" type="button" aria-pressed="false">上台跳舞</button>
+  <button class="btn" id="stageBtn" type="button" aria-pressed="false">上台</button>
   <button class="btn" id="viewBtn" type="button">看全場</button>
+  <button class="btn" id="setBtn" type="button">我的</button>
 </nav>
 
 <form id="chat" class="card" autocomplete="off"><ul id="log" aria-live="polite"></ul><div class="crow"><label for="msg" style="position:absolute;left:-9999px">訊息</label><input id="msg" class="t" maxlength="60" placeholder="跟同桌聊天…" enterkeyhint="send"><button class="btn pri" type="submit">送出</button></div></form>
@@ -131,6 +136,18 @@ body.screen #qr{display:block}#qr b{display:block;font:900 20px "Noto Serif TC",
 </section>
 
 <div id="qr" class="card"><b>用手機打開這個網址</b><span id="qrUrl"></span><br>拍照就能入場</div>
+<div id="mePanel" hidden role="dialog" aria-modal="true" aria-labelledby="meT"><form class="box card" id="meForm">
+  <h3 id="meT">我的資料</h3>
+  <label class="f" for="eName">暱稱或工號</label><input id="eName" class="t" maxlength="20" required>
+  <label class="f" for="eJob">職業／職稱</label><input id="eJob" class="t" maxlength="30">
+  <label class="f" for="eIntro">一句話介紹自己</label><input id="eIntro" class="t" maxlength="60">
+  <label class="f" for="eTags">興趣（逗號分開）</label><input id="eTags" class="t" maxlength="60">
+  <label class="f" for="eLook">想認識</label><select id="eLook"><option>交朋友</option><option>工作夥伴</option><option>找對象</option><option>隨便聊聊</option></select>
+  <div id="eErr" role="alert"></div>
+  <div class="row"><button class="btn" id="eClose" type="button">關閉</button><button class="btn pri" id="eSave" type="submit">儲存</button></div>
+  <button class="btn danger" id="eLeave" type="button">離開會場並刪除角色</button>
+  <p class="note">離開後，你的角色、大頭照和個人資料會從會場刪除，這支手機也會登出。想再進來要重新拍照入場。</p>
+</form></div>
 <div id="crop" hidden role="dialog" aria-modal="true" aria-labelledby="cropT"><div class="box card">
   <h3 id="cropT">確認大頭照</h3><p>拖曳移動、雙指或滑桿縮放，把臉放進圓框。</p>
   <canvas id="cropCv" width="384" height="384" tabindex="0" aria-label="大頭照預覽，可用方向鍵移動"></canvas>
